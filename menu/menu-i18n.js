@@ -19,7 +19,7 @@ const EN_NAMES = {
     'وافل كلاسيك': 'Classic Waffle', 'وافل ميكس شوكولاتة': 'Mixed Chocolate Waffle', 'وافل فور سيزون': 'Four Seasons Waffle',
     'وافل بابل': 'Bubble Waffle', 'وافل فواكه': 'Fruit Waffle', 'سان سيباستيان': 'San Sebastian Cheesecake', 'مولتن': 'Molten Chocolate Cake',
     'براونيز': 'Brownies', 'كوكيز': 'Cookies', 'أم علي مكسرات': 'Om Ali with Nuts', 'تشيز كيك': 'Cheesecake', 'موس جالاكسي': 'Galaxy Mousse',
-    'ميني كوكيز بوكس': 'Mini Cookies Box', 'كريب رول': 'Crepe Roll',
+    'ميني كوكيز بوكس': 'Mini Cookies Box', 'كريب رول': 'Crepe Roll', 'بان كيك': 'Pancakes',
     'جيلي كولا': 'Jelly Cola', 'صن شاين': 'Sunshine', 'صن رايز': 'Sunrise', 'موهيتو': 'Mojito', 'موهيتو فليفر': 'Flavored Mojito',
     'شيري كولا': 'Cherry Cola', 'ميكس بيري': 'Mixed Berry', 'بلو بيري فراولة': 'Blueberry Strawberry', 'بينا كولادا': 'Pina Colada',
     'باشون أناناس': 'Passion Pineapple', 'ريد بول فليفر': 'Red Bull Flavored', 'ميكس لوكا': 'Lucca Mix',

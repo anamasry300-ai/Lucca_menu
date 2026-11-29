@@ -1,4 +1,4 @@
-const CACHE = 'lucca-menu-v8';
+const CACHE = 'lucca-menu-v9';
 const urlsToCache = [
   '.',
   'index.html',
