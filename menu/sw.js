@@ -1,4 +1,4 @@
-const CACHE = 'lucca-menu-v6';
+const CACHE = 'lucca-menu-v7';
 const urlsToCache = [
   '.',
   'index.html',
@@ -30,6 +30,9 @@ self.addEventListener('activate', event => {
 self.addEventListener('fetch', event => {
   const { request } = event;
   const url = new URL(request.url);
+
+  // Menu sync API calls always go straight to the network.
+  if (url.hostname.endsWith('.supabase.co') || request.method !== 'GET') return;
 
   if (url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com') {
     event.respondWith(

@@ -9,10 +9,18 @@ const CURATED_PRODUCT_IMAGES = {
 };
 
 function readMenuEditorState() {
-    try { return JSON.parse(localStorage.getItem(MENU_EDITOR_STORAGE_KEY) || '{"overrides":{},"custom":{}}'); }
-    catch (_) { return { overrides: {}, custom: {} }; }
+    const empty = { overrides: {}, custom: {} };
+    let st;
+    if (window.LuccaMenuSync && LuccaMenuSync.isSynced(MENU_EDITOR_STORAGE_KEY)) st = LuccaMenuSync.get(MENU_EDITOR_STORAGE_KEY, null);
+    else { try { st = JSON.parse(localStorage.getItem(MENU_EDITOR_STORAGE_KEY) || 'null'); } catch (_) { st = null; } }
+    st = st && typeof st === 'object' ? st : empty;
+    st.overrides = st.overrides || {}; st.custom = st.custom || {};
+    return st;
 }
-function writeMenuEditorState(state) { localStorage.setItem(MENU_EDITOR_STORAGE_KEY, JSON.stringify(state)); }
+function writeMenuEditorState(state) {
+    if (window.LuccaMenuSync && LuccaMenuSync.set(MENU_EDITOR_STORAGE_KEY, state)) return;
+    localStorage.setItem(MENU_EDITOR_STORAGE_KEY, JSON.stringify(state));
+}
 function menuItemKey(categoryId, name) { return `${categoryId}::${name}`; }
 function getMenuEditorImage(item, categoryId) {
     // Existing registry images remain available only where their visual meaning is reasonably clear.
@@ -30,7 +38,7 @@ function getPublishedItems(categoryId, opts = {}) {
         else if (CURATED_PRODUCT_IMAGES[key]) published.image = CURATED_PRODUCT_IMAGES[key];
         else if (MENU_EDITOR_UNCERTAIN_CATEGORIES.has(categoryId)) published.image = null;
         else if (item.image) published.image = item.image;
-        if (!Object.prototype.hasOwnProperty.call(override, 'visible')) published.visible = true;
+        if (!Object.prototype.hasOwnProperty.call(override, 'visible')) published.visible = item.visible !== false;
         const sourceData = typeof menuData !== 'undefined' ? menuData : [];
         const sourceCategory = sourceData.find(c => c.title === IMAGE_CATEGORY_MAP?.[categoryId]);
         const source = sourceCategory?.items?.find(entry => entry.name === item.n);
@@ -53,7 +61,7 @@ function menuEditorCategoryLabel(id) {
 }
 function escapeMenuEditor(value) { return String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[ch])); }
 
-const MENU_REPOSITORY_MODE = 'Local / Draft';
+const MENU_REPOSITORY_MODE = (window.LuccaMenuSync && LuccaMenuSync.enabled) ? 'متصل بالخادم' : 'Local / Draft';
 
 const MenuRepository = {
     async getProducts() {
@@ -110,7 +118,12 @@ const MenuRepository = {
         return { ok: true, mode: MENU_REPOSITORY_MODE };
     },
     async publish() {
-        return { published: false, note: MENU_REPOSITORY_MODE + ' — التغييرات تُحفظ على هذا المتصفح فقط. لِلنشر الفعلي يُعدَّل ملف البيانات من الجهاز المستضيف.' };
+        if (window.LuccaMenuSync && LuccaMenuSync.enabled) {
+            if (!LuccaMenuSync.isSignedIn()) return { published: false, note: 'سجّل الدخول للنشر أولًا.' };
+            await LuccaMenuSync.push();
+            return { published: true, note: 'تم النشر. الزبائن يرونه خلال دقيقة.' };
+        }
+        return { published: false, note: 'النشر للزبائن غير مفعّل. التغييرات تُحفظ على هذا المتصفح فقط (راجع docs/SUPABASE_SETUP_AR.md).' };
     }
 };
 const LocalMenuRepository = MenuRepository;
@@ -157,6 +170,7 @@ function renderMenuEditor() {
                 <button class="admin-btn admin-btn-secondary admin-btn-sm" onclick="resetMenuEditor()">↺ استعادة الأساس</button>
             </div>
         </div>
+        ${window.LuccaMenuSync ? LuccaMenuSync.panelHtml() : ''}
         <div class="dash-grid">
             <div class="dash-ov-card"><div class="dash-ov-ic">${ic('folder')}</div><div class="dash-ov-body"><div class="val">${cats.length}</div><div class="lbl">الفئات</div></div></div>
             <div class="dash-ov-card"><div class="dash-ov-ic">${ic('cube')}</div><div class="dash-ov-body"><div class="val">${all.length}</div><div class="lbl">الأصناف</div></div></div>
@@ -253,11 +267,12 @@ function renderMenuEditorRows() {
                 <td>${thumb}</td>
                 <td><div>${nameLine}</div>${sub ? `<div style="color:var(--coffee-300);font-size:0.8rem;">${escapeMenuEditor(sub)}</div>` : ''}</td>
                 <td style="font-size:0.85rem;">${escapeMenuEditor(menuEditorCategoryLabel(r.categoryId))}</td>
-                <td>${priceCell} ج.م</td>
+                <td>${(priceCell === '' || priceCell == null) ? '<em>السعر لاحقًا</em>' : priceCell + ' ج.م'}</td>
                 <td><span class="img-badge ${st.cls}">${st.label}</span></td>
-                <td>${hidden ? 'مخفي' : 'ظاهر'}</td>
+                <td>${hidden ? 'مخفي' : 'ظاهر'}${r.soldOut ? ' · <strong style="color:#f08b78;">خلص</strong>' : ''}</td>
                 <td class="menu-prod-actions">
                     <button class="admin-btn admin-btn-sm admin-btn-secondary" onclick="openMenuEditorItem('${r.categoryId}', ${r.index})" title="تعديل">${ic('pencil')} تعديل</button>
+                    <button class="admin-btn admin-btn-sm ${r.soldOut ? 'admin-btn-danger' : 'admin-btn-secondary'}" onclick="toggleMenuItemSoldOut('${r.categoryId}', ${r.index})" title="خلص">${r.soldOut ? '✅ رجّعه' : '🚫 خلص'}</button>
                     <button class="admin-btn admin-btn-sm ${hidden ? 'admin-btn-secondary' : 'admin-btn'}" onclick="toggleMenuItemVisibility('${r.categoryId}', ${r.index})" title="${hidden ? 'إظهار' : 'إخفاء'}">${hidden ? ic('eye') : ic('off')} ${hidden ? 'إظهار' : 'إخفاء'}</button>
                     <button class="admin-btn admin-btn-sm admin-btn-secondary" onclick="openMenuEditorItem('${r.categoryId}', ${r.index}, 'image')" title="تغيير صورة الصنف">${ic('image')} صورة</button>
                     <button class="admin-btn admin-btn-sm admin-btn-secondary" onclick="duplicateMenuEditorItem('${r.categoryId}', ${r.index})" title="تكرار الصنف">⧉</button>
@@ -421,6 +436,7 @@ function menuEditorForm(item, st, focus) {
 
         <div class="mef-section-label">${ic('check')} النشر والظهور</div>
         <label class="menu-editor-check"><input id="menuEditorVisible" type="checkbox" ${item.visible !== false ? 'checked' : ''}> مرئي في المنيو العام</label>
+        <label class="menu-editor-check"><input id="menuEditorSoldOut" type="checkbox" ${item.soldOut ? 'checked' : ''}> خلص (يظهر للزبائن "خلص" ولا يمكن طلبه)</label>
         <div class="cms-hint" style="margin-top:8px;">التعديلات تُحفظ كمسودة محلية (Draft) وتُطبق على الزوار من الجهاز المستضيف.</div>`;
 }
 
@@ -494,7 +510,7 @@ function collectMenuEditorItem() {
         const invalidPart = parts.find(pt => cmsValidateField('price', pt, {}) !== '');
         if (!parts.length) {
             setErr(priceEl, '');
-            p = '0';
+            p = '';
         } else if (invalidPart) {
             setErr(priceEl, 'سعر غير صحيح');
         } else {
@@ -537,7 +553,7 @@ function collectMenuEditorItem() {
         setErr(catEl, cmsValidateField('category', catVal, { catIds }));
     }
     if (bad) { showMenuEditorMessage('صحّح الحقول المميزة بالأحمر.', true); return null; }
-    if (!p) return null;
+    if (p === null) return null;
     const image = noImage ? null : (pending || urlVal || null);
     const orderRaw = orderEl ? orderEl.value.trim() : '';
     const calRaw = calEl ? calEl.value.trim() : '';
@@ -556,13 +572,14 @@ function collectMenuEditorItem() {
         calories: calRaw || undefined,
         aliases: aliases.length ? aliases : undefined,
         image,
-        visible: document.getElementById('menuEditorVisible').checked !== false
+        visible: document.getElementById('menuEditorVisible').checked !== false,
+        soldOut: !!document.getElementById('menuEditorSoldOut')?.checked
     };
 }
 
 function parseMenuEditorPrice(value) {
     const parts = String(value).split('/').map(v => v.trim()).filter(Boolean);
-    return parts.length > 1 ? parts : (parts[0] || '0');
+    return parts.length > 1 ? parts : (parts[0] || '');
 }
 
 function saveMenuEditorItem() {
@@ -604,6 +621,16 @@ function deleteMenuEditorItem() {
     });
 }
 
+function toggleMenuItemSoldOut(cat, index) {
+    const item = getPublishedItems(cat, { includeHidden: true })[index];
+    if (!item) return;
+    const now = !item.soldOut;
+    LocalMenuRepository.updateProduct(cat, index, { soldOut: now }).then(r => {
+        if (r.ok) showMenuEditorMessage(now ? '🚫 الصنف "خلص" عند الزبائن.' : '✅ الصنف متاح مرة أخرى.');
+        renderMenuEditor(); refreshMenuStats();
+    });
+}
+
 function toggleMenuItemVisibility(cat, index) {
     const item = getPublishedItems(cat, { includeHidden: true })[index];
     if (!item) return;
@@ -626,7 +653,7 @@ function removeMenuItemImage(cat, index) {
 
 function resetMenuEditor() {
     if (!confirm('استعادة بيانات المنيو الأصلية وحذف كل التعديلات المحلية (الأسعار والأسماء والصور والإخفاء)؟')) return;
-    localStorage.removeItem(MENU_EDITOR_STORAGE_KEY);
+    writeMenuEditorState({ overrides: {}, custom: {} });
     renderMenuEditor(); refreshMenuStats();
     showMenuEditorMessage('↺ تمت الاستعادة إلى البيانات الأصلية.');
 }

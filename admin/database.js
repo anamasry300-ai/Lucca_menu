@@ -1086,7 +1086,7 @@ const ServerSync = {
 
     async pushAll() {
         const url = this.getServerUrl();
-        const apiKey = localStorage.getItem('luccaApiKey') || 'lucca-secret-key';
+        const apiKey = localStorage.getItem('luccaApiKey') || '';
         try {
             const data = {
                 users: await db.getAll('users'),
@@ -1119,7 +1119,7 @@ const ServerSync = {
 
     async pullAll() {
         const url = this.getServerUrl();
-        const apiKey = localStorage.getItem('luccaApiKey') || 'lucca-secret-key';
+        const apiKey = localStorage.getItem('luccaApiKey') || '';
         try {
             const collections = ['users', 'tables', 'orders', 'customers', 'settings', 'inventory', 'purchases', 'employees', 'attendance', 'expenses', 'shifts'];
             for (const col of collections) {
@@ -1145,7 +1145,7 @@ const ServerSync = {
 
     async testConnection() {
         const url = this.getServerUrl();
-        const apiKey = localStorage.getItem('luccaApiKey') || 'lucca-secret-key';
+        const apiKey = localStorage.getItem('luccaApiKey') || '';
         try {
             const res = await fetch(`${url}/api/tables`, { method: 'HEAD', cache: 'no-store', headers: { 'x-api-key': apiKey } });
             return res.ok;

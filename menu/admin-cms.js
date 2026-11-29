@@ -16,9 +16,11 @@ const OWNER_PHOTO_UNVERIFIED = [
 ];
 
 function cmsJsonGet(key, fallback) {
+    if (window.LuccaMenuSync && LuccaMenuSync.isSynced(key)) return LuccaMenuSync.get(key, fallback);
     try { return JSON.parse(localStorage.getItem(key) || 'null') ?? fallback; } catch (_) { return fallback; }
 }
-function cmsJsonSet(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch (_) { /* ignore */ } }
+function cmsJsonRemove(key) { if (window.LuccaMenuSync && LuccaMenuSync.remove(key)) return; localStorage.removeItem(key); }
+function cmsJsonSet(key, value) { if (window.LuccaMenuSync && LuccaMenuSync.set(key, value)) return; try { localStorage.setItem(key, JSON.stringify(value)); } catch (_) { /* ignore */ } }
 function escapeCms(value) { return String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[ch])); }
 function cmsToast(msg, err) { if (typeof showAdminToast === 'function') showAdminToast((err ? '❌ ' : '✅ ') + msg); }
 
@@ -294,7 +296,7 @@ function categoryCmsDelete(id) {
 
 function categoryCmsReset() {
     if (!confirm('استعادة الفئات الأصلية (إخفاء، ترتيب، أسماء، فئات مضافة)؟ هذا لا يمس الأصناف.')) return;
-    localStorage.removeItem(CMS_CATEGORIES_KEY);
+    cmsJsonRemove(CMS_CATEGORIES_KEY);
     _catWorking = null;
     renderCategoryCms();
     if (typeof refreshMenuStats === 'function') refreshMenuStats();
@@ -719,7 +721,7 @@ function cmsImportBackup(fileInput) {
 
 function cmsResetAll() {
     if (!confirm('مسح كل التعديلات المحلية (الأصناف، الفئات، الموقع، الإعدادات) والعودة للبيانات الأصلية؟')) return;
-    ['lucca-public-menu-overrides-v1', CMS_CATEGORIES_KEY, CMS_LOCATION_KEY, CMS_SETTINGS_KEY, CMS_PUBLISH_KEY].forEach(k => localStorage.removeItem(k));
+    ['lucca-public-menu-overrides-v1', CMS_CATEGORIES_KEY, CMS_LOCATION_KEY, CMS_SETTINGS_KEY, CMS_PUBLISH_KEY].forEach(k => cmsJsonRemove(k));
     _catWorking = null;
     if (typeof refreshMenuStats === 'function') refreshMenuStats();
     if (typeof renderInfoStrip === 'function') renderInfoStrip();

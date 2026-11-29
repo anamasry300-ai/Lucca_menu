@@ -32,6 +32,9 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
     <script src="menu-data.js"></script>
     <script src="../admin/database.js"></script>
+    <script src="menu-i18n.js"></script>
+    <script src="supabase-config.js"></script>
+    <script src="menu-sync.js"></script>
     <link rel="stylesheet" href="admin-styles.css?v=2">
     <style>
         html { scroll-behavior: smooth; }
@@ -837,6 +840,10 @@
         #cat-specialty .category-header h2 { color:var(--accent); }
         #cat-specialty .menu-item { background:linear-gradient(145deg,rgba(217,173,112,.13),rgba(255,255,255,.035)); }
         @media (min-width:768px) { .header { min-height:390px; padding:24px clamp(28px,6vw,80px) 42px; } .hero-copy h1 { max-width:560px; } .menu-content { max-width:1120px; margin:auto; } }
+        .menu-item.sold-out { opacity: .55; }
+        .menu-item.sold-out .item-image img { filter: grayscale(1); }
+        .sold-badge { display:inline-block; padding:4px 12px; border-radius:999px; background:#7a2b1f; color:#fff; font-weight:700; font-size:.85rem; }
+        .item-price.pending { font-size:.85rem; opacity:.8; }
     </style>
     <link rel="stylesheet" href="luxury-glass.css?v=6">
 </head>
@@ -1511,7 +1518,9 @@
                 { n: 'كوكيز', p: '40', d: 'كوكيز طازج' },
                 { n: 'أم علي مكسرات', p: '90', d: 'حلوى أم علي الساخنة بالمكسرات' },
                 { n: 'تشيز كيك', p: '90', d: 'تشيز كيك كلاسيك' },
-                { n: 'موس جالاكسي', p: '100', d: 'موس جالاكسي بالشوكولاتة' }
+                { n: 'موس جالاكسي', p: '100', d: 'موس جالاكسي بالشوكولاتة' },
+                { n: 'ميني كوكيز بوكس', p: '120', d: 'مقرمش .. لذيذ .. ومناسب لكل وقت', image: 'assets/products/mini-cookies-box.jpg' },
+                { n: 'كريب رول', p: ['60', '110'], d: 'كيندر، نوتيلا، وايت شوكلت. رول واحد 60 ج، رولين 110 ج', de: 'Kinder, Nutella or White Chocolate. 1 roll 60 EGP, 2 rolls 110 EGP', options: [{ ar: 'رول واحد كيندر', en: '1 roll - Kinder', p: '60' }, { ar: 'رول واحد نوتيلا', en: '1 roll - Nutella', p: '60' }, { ar: 'رول واحد وايت شوكلت', en: '1 roll - White Chocolate', p: '60' }, { ar: 'رولين كيندر', en: '2 rolls - Kinder', p: '110' }, { ar: 'رولين نوتيلا', en: '2 rolls - Nutella', p: '110' }, { ar: 'رولين وايت شوكلت', en: '2 rolls - White Chocolate', p: '110' }] }
             ],
             smoothie: [
             ],
@@ -1710,18 +1719,18 @@
                 imageEl.dataset.fb = '';
             } else {
                 imageEl.style.backgroundImage = 'none';
-                imageEl.dataset.fb = (item.n || 'L').trim().charAt(0);
-                imageEl.innerHTML = `<em>${IMAGE_FALLBACKS[categoryId] || '🍽️'}</em><strong>${item.n}</strong>`;
+                imageEl.dataset.fb = (itemTitleRaw(item) || 'L').trim().charAt(0);
+                imageEl.innerHTML = `<em>${IMAGE_FALLBACKS[categoryId] || '🍽️'}</em><strong>${escHtml(itemTitleRaw(item))}</strong>`;
             }
-            document.getElementById('productSheetTitle').textContent = item.n;
-            document.getElementById('productSheetDescription').textContent = item.d || 'اختيار مميز من قائمة Lucca.';
-            document.getElementById('productSheetPrice').textContent = Array.isArray(item.p) ? `${item.p.join(' / ')} ج.م` : `${item.p} ج.م`;
+            document.getElementById('productSheetTitle').textContent = itemTitleRaw(item);
+            document.getElementById('productSheetDescription').textContent = itemDesc(item) || 'اختيار مميز من قائمة Lucca.';
+            document.getElementById('productSheetPrice').textContent = item.soldOut ? (lang === 'en' ? 'Sold out' : 'خلص') : isPricePending(item) ? (lang === 'en' ? 'Price soon' : 'السعر قريبًا') : Array.isArray(item.p) ? `${item.p.join(' / ')} ج.م` : `${item.p} ج.م`;
             const originsEl = document.getElementById('productSheetOrigins');
             const optionsEl = document.getElementById('productSheetOptions');
             let optionsMarkup = '';
             const basePrice = Array.isArray(item.p) ? item.p[0] : item.p;
             let addPrice = basePrice;
-            if (item.options && item.options.length) {
+            if (item.options && item.options.length && !isUnavailable(item)) {
                 optionsMarkup = `
                     <div class="origin-selection">
                         <div class="label">${t('originLabel')}</div>
@@ -1729,7 +1738,7 @@
                             ${item.options.map((op, oi) => {
                                 const opName = `${op.ar || op.en || ''}`.trim();
                                 const opPrice = op.p != null ? op.p : basePrice;
-                                return `<button class="origin-tag" onclick="event.stopPropagation();document.querySelectorAll('#productSheetOptions .origin-tag').forEach(b=>b.classList.remove('selected'));this.classList.add('selected');document.getElementById('productSheetPrice').textContent='${opPrice} ج.م';document.getElementById('productSheetAdd').dataset.p='${opPrice}';document.getElementById('productSheetAdd').dataset.o='${opName.replace(/'/g, "\\'")}';" aria-label="${opName || '—'} ${opPrice}">${opName || '—'} · ${opPrice} ج.م</button>`;
+                                return `<button class="origin-tag" onclick="event.stopPropagation();document.querySelectorAll('#productSheetOptions .origin-tag').forEach(b=>b.classList.remove('selected'));this.classList.add('selected');document.getElementById('productSheetPrice').textContent='${opPrice} ج.م';document.getElementById('productSheetAdd').dataset.p='${opPrice}';document.getElementById('productSheetAdd').dataset.o='${opName.replace(/'/g, "\\'")}';" aria-label="${opName || '—'} ${opPrice}">${escHtml((lang === 'en' && op.en) ? op.en : opName) || '—'} · ${opPrice} ج.م</button>`;
                             }).join('')}
                         </div>
                     </div>`;
@@ -1741,10 +1750,12 @@
             optionsMarkup = optionsMarkup || '';
             if (optionsMarkup) { optionsEl.innerHTML = optionsMarkup; optionsEl.classList.remove('hidden'); }
             else { optionsEl.innerHTML = ''; optionsEl.classList.add('hidden'); }
-            originsEl.innerHTML = item.origins?.length ? `<div class="origin-selection"><div class="label">${t('originLabel')}</div><div class="origin-options">${item.origins.map(o => `<span class="origin-tag">${o}</span>`).join('')}</div></div>` : '';
+            originsEl.innerHTML = (item.origins?.length && !isUnavailable(item)) ? `<div class="origin-selection"><div class="label">${t('originLabel')}</div><div class="origin-options">${item.origins.map(o => `<span class="origin-tag">${o}</span>`).join('')}</div></div>` : '';
             const addBtn = document.getElementById('productSheetAdd');
             addBtn.dataset.p = addPrice;
             addBtn.dataset.o = '';
+            addBtn.disabled = isUnavailable(item);
+            addBtn.style.display = isUnavailable(item) ? 'none' : '';
             addBtn.onclick = () => { addToCart(item.n, addBtn.dataset.p || basePrice, addBtn.dataset.o || ''); closeProductDetail(); };
             document.getElementById('productOverlay').classList.add('show');
             document.getElementById('productSheet').classList.add('show');
@@ -1759,6 +1770,8 @@
         // Cart
         let cart = [];
         function addToCart(name, price, origin) {
+            const pub = findPublishedByName(name);
+            if (pub && isUnavailable(pub)) { showCartToast(lang === 'en' ? 'Sold out' : 'خلص'); return; }
             price = parseInt(price) || 0;
             const key = origin ? `${name}||${origin}` : name;
             const existing = cart.find(i => i.key === key);
@@ -1817,7 +1830,7 @@
                 return `
                 <div class="cart-item">
                     ${thumb}
-                    <span class="cart-item-name">${i.name}${i.origin ? `<br><small style="color:var(--coffee-500);font-size:0.8rem;">${i.origin}</small>` : ''}</span>
+                    <span class="cart-item-name">${escHtml((() => { const pb = findPublishedByName(i.name); return pb ? itemTitleRaw(pb) : i.name; })())}${i.origin ? `<br><small style="color:var(--coffee-500);font-size:0.8rem;">${i.origin}</small>` : ''}</span>
                     <span class="cart-item-price">${(i.price * i.qty).toFixed(0)} ج.م</span>
                     <button class="cart-qty-btn" onclick="removeFromCart('${i.key.replace(/'/g, "\\'")}')">−</button>
                     <span class="cart-item-qty">${i.qty}</span>
@@ -1837,6 +1850,13 @@
         }
         function sendCartWhatsApp() {
             if (cart.length === 0) return;
+            const gone = cart.filter(i => { const pb = findPublishedByName(i.name); return pb && isUnavailable(pb); });
+            if (gone.length) {
+                cart = cart.filter(i => !gone.includes(i));
+                updateCartUI();
+                showCartToast((lang === 'en' ? 'Removed (sold out): ' : 'اتشال (خلص): ') + gone.map(i => i.name).join('، '));
+                return;
+            }
             const lines = [t('waTitle'), '━━━━━━━━━━━━', ''];
             const table = document.getElementById('tableNum').value.trim();
             if (table) {
@@ -2182,7 +2202,22 @@
             input.focus();
         }
 
+        // ---- item display helpers: English names, sold out, price pending ----
+        function escHtml(v) { return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[c])); }
+        function itemEnName(item) { return (item.en && String(item.en).trim()) || EN_NAMES[item.n] || ''; }
+        function itemTitleRaw(item) { return (lang === 'en' && itemEnName(item)) ? itemEnName(item) : item.n; }
+        function itemDesc(item) { return (lang === 'en' && item.de) ? item.de : item.d; }
+        function isPricePending(item) { return item.p === '' || item.p == null || (Array.isArray(item.p) && !item.p.length); }
+        function isUnavailable(item) { return item.soldOut === true || isPricePending(item); }
+        function findPublishedByName(name) {
+            for (const c of CATEGORIES) {
+                const hit = (getPublishedItems(c.id) || []).find(it => it.n === name);
+                if (hit) return hit;
+            }
+            return null;
+        }
         function renderPrice(p) {
+            if (p === '' || p == null) return `<span class="item-price pending">${lang === 'en' ? 'Price soon' : 'السعر قريبًا'}</span>`;
             if (Array.isArray(p)) {
                 return p.map(v => `<span class="item-price">${v} <span class="price-unit">ج.م</span></span>`).join('');
             }
@@ -2190,8 +2225,10 @@
         }
 
         function renderItem(item, idx, categoryId) {
+            const unavailable = isUnavailable(item);
+            const nm = escHtml(itemTitleRaw(item));
             let origins = '';
-            if (item.origins) {
+            if (item.origins && !unavailable) {
                 origins = `
                     <div class="origin-selection">
                         <div class="label">${t('originLabel')}</div>
@@ -2201,7 +2238,7 @@
                     </div>`;
             }
             let optionsMarkup = '';
-            if (item.options && item.options.length) {
+            if (item.options && item.options.length && !unavailable) {
                 const optLabel = lang === 'en' ? 'Choose size:' : 'اختر المقاس:';
                 optionsMarkup = `
                     <div class="origin-selection">
@@ -2210,33 +2247,33 @@
                             ${item.options.map(op => {
                                 const opName = `${op.ar || op.en || ''}`.trim();
                                 const opPrice = op.p != null ? op.p : (Array.isArray(item.p) ? item.p[0] : item.p);
-                                return `<button class="origin-tag" onclick="event.stopPropagation();addToCart('${item.n.replace(/'/g, "\\'")}', '${opPrice}', '${opName.replace(/'/g, "\\'")}')" aria-label="إضافة ${item.n} ${opName}">${opName || '—'} · ${opPrice} ج.م</button>`;
+                                return `<button class="origin-tag" onclick="event.stopPropagation();addToCart('${item.n.replace(/'/g, "\\'")}', '${opPrice}', '${opName.replace(/'/g, "\\'")}')" aria-label="إضافة ${item.n} ${opName}">${escHtml((lang === 'en' && op.en) ? op.en : opName) || '—'} · ${opPrice} ج.م</button>`;
                             }).join('')}
                         </div>
                     </div>`;
             }
-            const desc = item.d ? `<div class="item-description">${item.d}</div>` : '';
+            const desc = itemDesc(item) ? `<div class="item-description">${escHtml(itemDesc(item))}</div>` : '';
             const priceClass = (Array.isArray(item.p) && (!item.options || !item.options.length)) ? 'dual-price' : '';
             const itemPrice = Array.isArray(item.p) ? item.p[0] : item.p;
             const hasOrigins = item.origins && item.origins.length > 0;
             const image = getProductImage(item, categoryId);
             const fbGlyph = IMAGE_FALLBACKS[categoryId] || '🍽️';
-            const fbInitial = (item.n || 'L').trim().charAt(0);
+            const fbInitial = escHtml((itemTitleRaw(item) || 'L').trim().charAt(0));
             const imageMarkup = image
-                ? `<div class="item-image" data-fb="${fbInitial}"><img src="${image}" alt="${item.n}" loading="lazy" decoding="async" onerror="var p=this.parentElement;p.classList.add('is-fallback');this.remove();p.innerHTML='<em>${fbGlyph}</em><strong>${item.n}</strong>';"></div>`
-                : `<div class="item-image is-fallback" data-fb="${fbInitial}" aria-label="لا توجد صورة مؤكدة لهذا الصنف"><em>${fbGlyph}</em><strong>${item.n}</strong></div>`;
+                ? `<div class="item-image" data-fb="${fbInitial}"><img src="${image}" alt="${nm}" loading="lazy" decoding="async" onerror="var p=this.parentElement;p.classList.add('is-fallback');this.remove();p.innerHTML='<em>${fbGlyph}</em><strong>${nm}</strong>';"></div>`
+                : `<div class="item-image is-fallback" data-fb="${fbInitial}" aria-label="لا توجد صورة مؤكدة لهذا الصنف"><em>${fbGlyph}</em><strong>${nm}</strong></div>`;
             return `
-                <div class="menu-item" role="button" tabindex="0" onclick="openProductDetail('${categoryId}', ${idx})" onkeydown="if(event.key==='Enter'||event.key===' ')openProductDetail('${categoryId}', ${idx})" style="animation-delay:${(idx||0)*0.035}s">
+                <div class="menu-item${item.soldOut ? ' sold-out' : ''}" role="button" tabindex="0" onclick="openProductDetail('${categoryId}', ${idx})" onkeydown="if(event.key==='Enter'||event.key===' ')openProductDetail('${categoryId}', ${idx})" style="animation-delay:${(idx||0)*0.035}s">
                     ${imageMarkup}
                     <div class="item-info">
-                        <div class="item-name">${item.n}</div>
+                        <div class="item-name">${nm}</div><span hidden>${escHtml(lang === 'en' ? item.n : itemEnName(item))}</span>
                         ${desc}
                         ${origins}
                         ${optionsMarkup}
                     </div>
                     <div class="item-price-wrap ${priceClass}">
-                        ${renderPrice(item.p)}
-                        ${(hasOrigins || (item.options && item.options.length)) ? '' : `<button class="add-cart-btn" onclick="event.stopPropagation();addToCart('${item.n.replace(/'/g, "\\'")}', '${itemPrice}', '')" aria-label="إضافة ${item.n}">+</button>`}
+                        ${item.soldOut ? `<span class="sold-badge">${lang === 'en' ? 'Sold out' : 'خلص'}</span>` : renderPrice(item.p)}
+                        ${(unavailable || hasOrigins || (item.options && item.options.length)) ? '' : `<button class="add-cart-btn" onclick="event.stopPropagation();addToCart('${item.n.replace(/'/g, "\\'")}', '${itemPrice}', '')" aria-label="إضافة ${nm}">+</button>`}
                     </div>
                 </div>`;
         }
