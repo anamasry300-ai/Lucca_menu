@@ -5,15 +5,52 @@ const cors = require('cors');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
-const API_KEY = process.env.API_KEY || 'lucca-secret-key';
+const crypto = require('crypto');
+const API_KEY = process.env.API_KEY;
+if (!API_KEY || API_KEY.length < 24) {
+    console.error('API_KEY env var is required (at least 24 characters). Refusing to start.');
+    process.exit(1);
+}
+const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
 const DATA_DIR = path.join(__dirname, 'data');
 
 if (!fs.existsSync(DATA_DIR)) {
     fs.mkdirSync(DATA_DIR, { recursive: true });
 }
 
-app.use(cors());
-app.use(express.json({ limit: '50mb' }));
+app.disable('x-powered-by');
+app.use((req, res, next) => {
+    res.set({
+        'X-Content-Type-Options': 'nosniff',
+        'X-Frame-Options': 'DENY',
+        'Referrer-Policy': 'no-referrer',
+        'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
+        'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'",
+        'Cache-Control': 'no-store'
+    });
+    next();
+});
+app.use(cors({
+    origin: (origin, cb) => cb(null, !origin || ALLOWED_ORIGINS.includes(origin)),
+    allowedHeaders: ['Content-Type', 'x-api-key']
+}));
+
+// Simple in-memory rate limiter (per IP). Fine for a single instance.
+const hits = new Map();
+const WINDOW_MS = 60 * 1000;
+const MAX_REQ = 120;
+const MAX_FAILED_AUTH = 10;
+const failed = new Map();
+setInterval(() => { hits.clear(); failed.clear(); }, WINDOW_MS).unref();
+app.use((req, res, next) => {
+    const n = (hits.get(req.ip) || 0) + 1;
+    hits.set(req.ip, n);
+    if (n > MAX_REQ || (failed.get(req.ip) || 0) >= MAX_FAILED_AUTH) {
+        return res.status(429).json({ error: 'Too many requests' });
+    }
+    next();
+});
+app.use(express.json({ limit: '2mb' }));
 
 const stores = ['users', 'tables', 'orders', 'customers', 'settings', 'inventory', 'purchases', 'employees', 'attendance', 'menuItems'];
 
@@ -39,17 +76,16 @@ function saveStore(name, data) {
 }
 
 function requireApiKey(req, res, next) {
-    const key = req.headers['x-api-key'];
-    if (key === API_KEY) return next();
+    const key = String(req.headers['x-api-key'] || '');
+    const a = crypto.createHash('sha256').update(key).digest();
+    const b = crypto.createHash('sha256').update(API_KEY).digest();
+    if (crypto.timingSafeEqual(a, b)) return next();
+    failed.set(req.ip, (failed.get(req.ip) || 0) + 1);
     return res.status(401).json({ error: 'Unauthorized' });
 }
 
-app.get('/api/public-key', (req, res) => {
-    res.json({ apiKey: API_KEY });
-});
-
 stores.forEach(store => {
-    app.get(`/api/${store}`, (req, res) => {
+    app.get(`/api/${store}`, requireApiKey, (req, res) => {
         res.json(loadStore(store));
     });
 
@@ -64,7 +100,7 @@ stores.forEach(store => {
         res.json(item);
     });
 
-    app.get(`/api/${store}/:id`, (req, res) => {
+    app.get(`/api/${store}/:id`, requireApiKey, (req, res) => {
         const data = loadStore(store);
         const item = data.find(i => i.id == req.params.id);
         if (item) return res.json(item);
@@ -104,7 +140,6 @@ app.get('/', (req, res) => {
         name: 'Lucca Caffè Server',
         version: '1.0.0',
         endpoints: {
-            public_key: '/api/public-key',
             health: '/health',
             sync: '/api/sync',
             stores: '/api/{users,tables,orders,customers,settings,inventory,purchases,employees,attendance}'
