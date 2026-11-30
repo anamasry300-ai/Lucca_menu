@@ -1221,9 +1221,10 @@
                     <input type="text" id="serverUrl" value="http://localhost:3000" placeholder="http://localhost:3000">
                 </div>
                 <div class="form-group">
-                    <label>مفتاح API (للأجهزة الخارجية)</label>
-                    <input type="text" id="apiKeyDisplay" readonly style="direction:ltr;background:var(--cream);font-family:monospace;" value="loading...">
-                    <button onclick="copyApiKey()" style="background:none;border:none;color:var(--olive);cursor:pointer;font-size:0.8rem;margin-top:5px;">📋 نسخ المفتاح</button>
+                    <label>مفتاح API (بيتكتب يدوياً، مش محفوظ في الكود)</label>
+                    <input type="password" id="apiKeyInput" autocomplete="off" style="direction:ltr;background:var(--cream);font-family:monospace;" placeholder="اكتب مفتاح API هنا">
+                    <button onclick="saveApiKey()" style="background:none;border:none;color:var(--olive);cursor:pointer;font-size:0.8rem;margin-top:5px;">💾 حفظ للجلسة</button>
+                    <button onclick="clearApiKey()" style="background:none;border:none;color:var(--danger);cursor:pointer;font-size:0.8rem;margin-top:5px;">🗑 مسح المفتاح</button>
                 </div>
                 <div style="display:flex;align-items:center;gap:10px;margin-bottom:15px;padding:10px;background:var(--cream);border-radius:var(--radius-sm);">
                     <span id="serverStatusDot" style="width:12px;height:12px;border-radius:50%;background:#999;display:inline-block;"></span>
@@ -1757,6 +1758,7 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <script src="signing.js"></script>
     <script src="database.js"></script>
     <script src="../menu/menu-data.js"></script>
     <script>
@@ -1781,7 +1783,6 @@
                     const data = await res.json();
                     sessionStorage.setItem('luccaToken', data.token);
                     sessionStorage.setItem('luccaUser', JSON.stringify(data.user));
-                    if (data.apiKey) localStorage.setItem('luccaApiKey', data.apiKey);
                     currentUser = data.user;
                     document.getElementById('loginScreen').style.display = 'none';
                     document.getElementById('adminPanel').style.display = 'block';
@@ -2456,23 +2457,26 @@
             }
         }
 
-        async function loadApiKey() {
-            const url = document.getElementById('serverUrl').value.trim();
-            try {
-                const res = await fetch(`${url}/api/key`, { headers: { 'x-api-key': 'lucca-secret-key' } });
-                if (res.ok) {
-                    const data = await res.json();
-                    document.getElementById('apiKeyDisplay').value = data.apiKey;
-                    localStorage.setItem('luccaApiKey', data.apiKey);
-                }
-            } catch(e) {
-                document.getElementById('apiKeyDisplay').value = 'غير متاح';
-            }
+        // The API key is typed by the admin, kept only in sessionStorage for this tab,
+        // and never sent to the server: requests are HMAC-signed with it.
+        function loadApiKey() {
+            const el = document.getElementById('apiKeyInput');
+            if (el) el.placeholder = LuccaSign.hasKey() ? '•••••••• (محفوظ لهذه الجلسة فقط)' : 'اكتب مفتاح API هنا';
         }
 
-        function copyApiKey() {
-            const key = document.getElementById('apiKeyDisplay').value;
-            navigator.clipboard.writeText(key).then(() => alert('✅ تم نسخ المفتاح'));
+        function saveApiKey() {
+            const el = document.getElementById('apiKeyInput');
+            const key = el.value.trim();
+            if (key.length < 24) { alert('المفتاح لازم يكون 24 حرف على الأقل'); return; }
+            LuccaSign.setKey(key);
+            el.value = '';
+            loadApiKey();
+            alert('✅ تم حفظ المفتاح لهذه الجلسة فقط');
+        }
+
+        function clearApiKey() {
+            LuccaSign.setKey('');
+            loadApiKey();
         }
 
         // ==================== المزامنة مع السيرفر ====================

@@ -8,5 +8,7 @@ services:
     envVars:
       - key: API_KEY
         generateValue: true
+      - key: BACKUP_KEY
+        generateValue: true
       - key: NODE_VERSION
         value: 18

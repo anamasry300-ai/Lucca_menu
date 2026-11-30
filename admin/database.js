@@ -163,18 +163,18 @@ const db = new LuccaDatabase();
 // ==================== مزامنة مباشرة مع السيرفر ====================
 const ServerAPI = {
     getBaseUrl() { return localStorage.getItem('luccaServerUrl') || 'http://localhost:3000'; },
-    getApiKey() { return localStorage.getItem('luccaApiKey') || ''; },
-    getToken() { return sessionStorage.getItem('luccaToken') || ''; },
+
+    async _req(method, path, body, timeoutMs) {
+        const controller = new AbortController();
+        const timer = timeoutMs ? setTimeout(() => controller.abort(), timeoutMs) : null;
+        try {
+            return await LuccaSign.signedFetch(this.getBaseUrl(), path, { method, body, signal: controller.signal });
+        } finally { if (timer) clearTimeout(timer); }
+    },
 
     async getAll(store) {
         try {
-            const headers = { 'Content-Type': 'application/json' };
-            const token = this.getToken();
-            if (token) headers['Authorization'] = 'Bearer ' + token;
-            const controller = new AbortController();
-            const timer = setTimeout(() => controller.abort(), 2000);
-            const res = await fetch(`${this.getBaseUrl()}/api/${store}`, { headers, signal: controller.signal });
-            clearTimeout(timer);
+            const res = await this._req('GET', `/api/${store}`, null, 2000);
             if (res.ok) return await res.json();
             return null;
         } catch(e) { return null; }
@@ -182,10 +182,7 @@ const ServerAPI = {
 
     async add(store, item) {
         try {
-            const headers = { 'Content-Type': 'application/json', 'x-api-key': this.getApiKey() };
-            const res = await fetch(`${this.getBaseUrl()}/api/${store}`, {
-                method: 'POST', headers, body: JSON.stringify(item)
-            });
+            const res = await this._req('POST', `/api/${store}`, item);
             if (res.ok) return await res.json();
             return null;
         } catch(e) { return null; }
@@ -193,30 +190,21 @@ const ServerAPI = {
 
     async put(store, id, item) {
         try {
-            const headers = { 'Content-Type': 'application/json', 'x-api-key': this.getApiKey() };
-            const res = await fetch(`${this.getBaseUrl()}/api/${store}/${id}`, {
-                method: 'PUT', headers, body: JSON.stringify(item)
-            });
+            const res = await this._req('PUT', `/api/${store}/${id}`, item);
             return res.ok;
         } catch(e) { return false; }
     },
 
     async remove(store, id) {
         try {
-            const headers = { 'x-api-key': this.getApiKey() };
-            const res = await fetch(`${this.getBaseUrl()}/api/${store}/${id}`, {
-                method: 'DELETE', headers
-            });
+            const res = await this._req('DELETE', `/api/${store}/${id}`);
             return res.ok;
         } catch(e) { return false; }
     },
 
     async get(store, id) {
         try {
-            const headers = { 'Content-Type': 'application/json' };
-            const token = this.getToken();
-            if (token) headers['Authorization'] = 'Bearer ' + token;
-            const res = await fetch(`${this.getBaseUrl()}/api/${store}/${id}`, { headers });
+            const res = await this._req('GET', `/api/${store}/${id}`);
             if (res.ok) return await res.json();
             return null;
         } catch(e) { return null; }
@@ -1086,7 +1074,6 @@ const ServerSync = {
 
     async pushAll() {
         const url = this.getServerUrl();
-        const apiKey = localStorage.getItem('luccaApiKey') || '';
         try {
             const data = {
                 users: await db.getAll('users'),
@@ -1103,11 +1090,8 @@ const ServerSync = {
             };
             const controller = new AbortController();
             const timer = setTimeout(() => controller.abort(), 3000);
-            const res = await fetch(`${url}/api/sync`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'x-api-key': apiKey },
-                body: JSON.stringify(data),
-                signal: controller.signal
+            const res = await LuccaSign.signedFetch(url, '/api/sync', {
+                method: 'POST', body: JSON.stringify(data), signal: controller.signal
             });
             clearTimeout(timer);
             if (!res.ok) throw new Error('فشل رفع البيانات');
@@ -1119,16 +1103,12 @@ const ServerSync = {
 
     async pullAll() {
         const url = this.getServerUrl();
-        const apiKey = localStorage.getItem('luccaApiKey') || '';
         try {
             const collections = ['users', 'tables', 'orders', 'customers', 'settings', 'inventory', 'purchases', 'employees', 'attendance', 'expenses', 'shifts'];
             for (const col of collections) {
                 const controller = new AbortController();
                 const timer = setTimeout(() => controller.abort(), 3000);
-                const res = await fetch(`${url}/api/${col}`, {
-                    headers: { 'x-api-key': apiKey },
-                    signal: controller.signal
-                });
+                const res = await LuccaSign.signedFetch(url, `/api/${col}`, { signal: controller.signal });
                 clearTimeout(timer);
                 if (!res.ok) continue;
                 const items = await res.json();
@@ -1145,9 +1125,8 @@ const ServerSync = {
 
     async testConnection() {
         const url = this.getServerUrl();
-        const apiKey = localStorage.getItem('luccaApiKey') || '';
         try {
-            const res = await fetch(`${url}/api/tables`, { method: 'HEAD', cache: 'no-store', headers: { 'x-api-key': apiKey } });
+            const res = await LuccaSign.signedFetch(url, '/api/tables', { method: 'HEAD' });
             return res.ok;
         } catch {
             return false;
@@ -1158,19 +1137,6 @@ const ServerSync = {
 // ==================== تهيئة النظام ====================
 async function initSystem() {
     await db.init();
-
-    // Auto-fetch API key from server for write operations
-    try {
-        const baseUrl = ServerAPI.getBaseUrl();
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 2000);
-        const resp = await fetch(`${baseUrl}/api/public-key`, { signal: controller.signal });
-        clearTimeout(timer);
-        if (resp.ok) {
-            const data = await resp.json();
-            if (data.apiKey) localStorage.setItem('luccaApiKey', data.apiKey);
-        }
-    } catch(e) {}
 
     await Tables.init();
     await Users.createDefaultAdmin();

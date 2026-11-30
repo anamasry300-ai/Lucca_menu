@@ -11,12 +11,61 @@ if (!API_KEY || API_KEY.length < 24) {
     console.error('API_KEY env var is required (at least 24 characters). Refusing to start.');
     process.exit(1);
 }
-const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
-const DATA_DIR = path.join(__dirname, 'data');
-
-if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
+// Backups are encrypted with a separate key so a leaked API key cannot read them.
+const BACKUP_KEY = process.env.BACKUP_KEY;
+if (!BACKUP_KEY || BACKUP_KEY.length < 24 || BACKUP_KEY === API_KEY) {
+    console.error('BACKUP_KEY env var is required (at least 24 characters, different from API_KEY). Refusing to start.');
+    process.exit(1);
 }
+const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
+const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
+const BACKUP_DIR = path.join(DATA_DIR, 'backups');
+const AUDIT_FILE = path.join(DATA_DIR, 'audit.log');
+const LOCK_FILE = path.join(DATA_DIR, 'LOCKDOWN');
+const SIG_MAX_AGE_MS = 5 * 60 * 1000;
+
+fs.mkdirSync(BACKUP_DIR, { recursive: true });
+
+// ---- Audit log: append-only JSON lines, each entry hashes the previous one so edits are detectable. Never logs keys or bodies.
+let lastAuditHash = 'GENESIS';
+try {
+    const lines = fs.readFileSync(AUDIT_FILE, 'utf8').trim().split('\n').filter(Boolean);
+    if (lines.length) lastAuditHash = JSON.parse(lines[lines.length - 1]).hash;
+} catch (e) {}
+function audit(event, req, extra) {
+    const entry = { ts: new Date().toISOString(), event, ip: req ? req.ip : undefined, method: req ? req.method : undefined, path: req ? req.path : undefined, ...(extra || {}), prev: lastAuditHash };
+    entry.hash = crypto.createHash('sha256').update(JSON.stringify(entry)).digest('hex');
+    lastAuditHash = entry.hash;
+    fs.appendFileSync(AUDIT_FILE, JSON.stringify(entry) + '\n');
+}
+function verifyAuditLog() {
+    let prev = 'GENESIS';
+    const lines = fs.existsSync(AUDIT_FILE) ? fs.readFileSync(AUDIT_FILE, 'utf8').trim().split('\n').filter(Boolean) : [];
+    for (const l of lines) {
+        const e = JSON.parse(l); const { hash, ...rest } = e;
+        if (e.prev !== prev || crypto.createHash('sha256').update(JSON.stringify(rest)).digest('hex') !== hash) return false;
+        prev = hash;
+    }
+    return true;
+}
+
+// ---- Encrypted pre-destructive backups (AES-256-GCM, key derived from BACKUP_KEY with scrypt)
+const BACKUP_SALT = 'lucca-backup-v1';
+const backupKeyBuf = crypto.scryptSync(BACKUP_KEY, BACKUP_SALT, 32);
+function backupStore(name, reason) {
+    const fp = path.join(DATA_DIR, `${name}.json`);
+    if (!fs.existsSync(fp)) return null;
+    const iv = crypto.randomBytes(12);
+    const c = crypto.createCipheriv('aes-256-gcm', backupKeyBuf, iv);
+    const enc = Buffer.concat([c.update(fs.readFileSync(fp)), c.final()]);
+    const out = path.join(BACKUP_DIR, `${name}-${Date.now()}-${crypto.randomBytes(3).toString('hex')}.json.enc`);
+    fs.writeFileSync(out, Buffer.concat([iv, c.getAuthTag(), enc]), { mode: 0o600 });
+    audit('backup', null, { store: name, reason, file: path.basename(out) });
+    return out;
+}
+
+// ---- Lockdown: persisted flag file. While on, only /health and the signed unlock call work.
+let lockdown = fs.existsSync(LOCK_FILE) || process.env.LOCKDOWN === '1';
 
 app.disable('x-powered-by');
 app.use((req, res, next) => {
@@ -32,7 +81,7 @@ app.use((req, res, next) => {
 });
 app.use(cors({
     origin: (origin, cb) => cb(null, !origin || ALLOWED_ORIGINS.includes(origin)),
-    allowedHeaders: ['Content-Type', 'x-api-key']
+    allowedHeaders: ['Content-Type', 'x-timestamp', 'x-nonce', 'x-signature']
 }));
 
 // Simple in-memory rate limiter (per IP). Fine for a single instance.
@@ -50,7 +99,7 @@ app.use((req, res, next) => {
     }
     next();
 });
-app.use(express.json({ limit: '2mb' }));
+app.use(express.json({ limit: '2mb', verify: (req, res, buf) => { req.rawBody = buf; } }));
 
 const stores = ['users', 'tables', 'orders', 'customers', 'settings', 'inventory', 'purchases', 'employees', 'attendance', 'menuItems'];
 
@@ -75,14 +124,45 @@ function saveStore(name, data) {
     fs.writeFileSync(path.join(DATA_DIR, `${name}.json`), JSON.stringify(data, null, 2));
 }
 
+// HMAC auth: the API key is never sent. Signature = HMAC-SHA256(key, METHOD \n url \n timestamp \n nonce \n sha256(body)).
+// Timestamps older than 5 minutes are rejected and each nonce is accepted once (replay protection).
+const seenNonces = new Map();
+setInterval(() => { const cut = Date.now() - SIG_MAX_AGE_MS; for (const [n, t] of seenNonces) if (t < cut) seenNonces.delete(n); }, 60 * 1000).unref();
+
 function requireApiKey(req, res, next) {
-    const key = String(req.headers['x-api-key'] || '');
-    const a = crypto.createHash('sha256').update(key).digest();
-    const b = crypto.createHash('sha256').update(API_KEY).digest();
-    if (crypto.timingSafeEqual(a, b)) return next();
-    failed.set(req.ip, (failed.get(req.ip) || 0) + 1);
-    return res.status(401).json({ error: 'Unauthorized' });
+    const fail = (reason) => {
+        failed.set(req.ip, (failed.get(req.ip) || 0) + 1);
+        audit('auth_failed', req, { reason });
+        return res.status(401).json({ error: 'Unauthorized' });
+    };
+    const ts = String(req.headers['x-timestamp'] || '');
+    const nonce = String(req.headers['x-nonce'] || '');
+    const sig = String(req.headers['x-signature'] || '');
+    if (!ts || !nonce || !/^[0-9a-f]{64}$/.test(sig) || nonce.length < 16 || nonce.length > 64) return fail('missing_or_malformed');
+    if (!/^\d{10,16}$/.test(ts) || Math.abs(Date.now() - Number(ts)) > SIG_MAX_AGE_MS) return fail('stale_timestamp');
+    const body = req.rawBody ? req.rawBody.toString('utf8') : '';
+    const msg = [req.method, req.originalUrl, ts, nonce, crypto.createHash('sha256').update(body).digest('hex')].join('\n');
+    const expected = crypto.createHmac('sha256', API_KEY).update(msg).digest();
+    if (!crypto.timingSafeEqual(expected, Buffer.from(sig, 'hex'))) return fail('bad_signature');
+    if (seenNonces.has(nonce)) return fail('replayed_nonce');
+    seenNonces.set(nonce, Date.now());
+    if (lockdown && !(req.method === 'POST' && req.path === '/api/admin/lockdown')) {
+        audit('blocked_by_lockdown', req);
+        return res.status(503).json({ error: 'Locked down' });
+    }
+    if (req.method !== 'GET' && req.method !== 'HEAD') audit('write', req, {});
+    return next();
 }
+
+app.post('/api/admin/lockdown', requireApiKey, (req, res) => {
+    const on = !!(req.body && req.body.on);
+    lockdown = on;
+    if (on) fs.writeFileSync(LOCK_FILE, new Date().toISOString()); else if (fs.existsSync(LOCK_FILE)) fs.unlinkSync(LOCK_FILE);
+    audit(on ? 'lockdown_on' : 'lockdown_off', req);
+    res.json({ lockdown });
+});
+
+app.get('/api/admin/audit-verify', requireApiKey, (req, res) => res.json({ intact: verifyAuditLog() }));
 
 stores.forEach(store => {
     app.get(`/api/${store}`, requireApiKey, (req, res) => {
@@ -108,6 +188,7 @@ stores.forEach(store => {
     });
 
     app.put(`/api/${store}/:id`, requireApiKey, (req, res) => {
+        backupStore(store, 'before_update');
         const data = loadStore(store);
         const idx = data.findIndex(i => i.id == req.params.id);
         if (idx >= 0) {
@@ -120,6 +201,7 @@ stores.forEach(store => {
     });
 
     app.delete(`/api/${store}/:id`, requireApiKey, (req, res) => {
+        backupStore(store, 'before_delete');
         let data = loadStore(store);
         const idx = data.findIndex(i => i.id == req.params.id);
         if (idx >= 0) {
@@ -153,6 +235,7 @@ app.head('/api/tables', requireApiKey, (req, res) => {
 
 function mergeStore(name, incoming) {
     if (!Array.isArray(incoming) || incoming.length === 0) return;
+    backupStore(name, 'before_sync');
     const existing = loadStore(name);
     const merged = [...existing];
     incoming.forEach(item => {
@@ -190,7 +273,7 @@ app.get('/api/sync', requireApiKey, (req, res) => {
     res.json(result);
 });
 
-app.listen(PORT, '0.0.0.0', () => {
+if (require.main === module) app.listen(PORT, '0.0.0.0', () => {
     console.log(`☕ Lucca Caffè Server running on port ${PORT}`);
     console.log(`🔗 http://localhost:${PORT}`);
 });
