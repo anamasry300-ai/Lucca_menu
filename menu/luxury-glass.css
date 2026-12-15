@@ -1755,6 +1755,56 @@ input:focus-visible,
 
 .footer .contact { color: var(--lg-bronze); font-size: 0.98rem; }
 
+/* ============================================================ MAP / LOCATION */
+.map-section {
+    margin: 8px var(--lg-gutter) 0;
+    padding: 30px 22px 32px;
+    text-align: center;
+    border: 1px solid var(--lg-glass-edge-soft);
+    border-radius: var(--lg-r-lg);
+    background: var(--lg-glass-1);
+    -webkit-backdrop-filter: blur(var(--lg-blur-sm));
+    backdrop-filter: blur(var(--lg-blur-sm));
+    box-shadow: var(--lg-e1);
+}
+
+.map-section h3 {
+    margin: 0 0 6px;
+    color: var(--lg-cream);
+    font-size: 1.1rem;
+    font-weight: 700;
+}
+
+.map-sub {
+    margin: 0 0 18px;
+    color: var(--lg-ink-faint);
+    font-size: 0.88rem;
+    line-height: 1.75;
+}
+
+.map-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 48px;
+    padding: 0 26px;
+    border: 1px solid rgba(227, 190, 135, 0.45);
+    border-radius: 999px;
+    background: linear-gradient(135deg, var(--lg-gold) 0%, var(--lg-bronze) 100%);
+    color: #24150e;
+    font-family: inherit;
+    font-size: 0.98rem;
+    font-weight: 700;
+    text-decoration: none;
+    box-shadow: var(--lg-e2);
+    transition: transform var(--lg-t-fast), box-shadow var(--lg-t-fast);
+}
+
+.map-btn:hover { box-shadow: var(--lg-e3); }
+.map-btn:active { transform: scale(0.97); }
+.map-btn svg { width: 18px; height: 18px; flex-shrink: 0; }
+
 /* ==========================================================================
    RESPONSIVE
    Mobile first. Breakpoints: 360 / 390 / 430 / 768 / 1024 / 1440
