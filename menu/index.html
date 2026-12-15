@@ -845,7 +845,7 @@
         .sold-badge { display:inline-block; padding:4px 12px; border-radius:999px; background:#7a2b1f; color:#fff; font-weight:700; font-size:.85rem; }
         .item-price.pending { font-size:.85rem; opacity:.8; }
     </style>
-    <link rel="stylesheet" href="luxury-glass.css?v=6">
+    <link rel="stylesheet" href="luxury-glass.css?v=7">
 </head>
 <body>
     <div class="container">
@@ -897,6 +897,15 @@
         <div class="menu-content" id="menuContent"></div>
 
         <div id="infoStrip" class="info-strip" style="display:none;"></div>
+
+        <div class="map-section" id="mapSection">
+            <h3 id="mapTitleEl">📍 موقعنا على الخريطة</h3>
+            <p class="map-sub" id="mapSubEl">لوكا كافيه — بورسعيد</p>
+            <a class="map-btn" id="mapBtn" href="https://maps.app.goo.gl/R7tkoVJgUUC8H1LY9" target="_blank" rel="noopener noreferrer">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.6"/></svg>
+                <span id="mapBtnLabel">زورونا على الخريطة</span>
+            </a>
+        </div>
 
         <div class="qr-section">
             <h3 id="qrTitleEl">📱 امسح QR للوصول للمنيو</h3>
@@ -1364,6 +1373,9 @@
             toastAdd: { ar: '➕', en: '➕' },
             specTitle: { ar: '✨ القهوة المختصة', en: '✨ Specialty Coffee' },
             specDesc: { ar: 'القهوة المختصة هي أجود 3% من إنتاج القهوة العالمي، نختارها بعناية من أفضل المزارع حول العالم. كل حبة قهوة في Lucca تمر بمعايير جودة صارمة لنضمن لك طعماً نقياً ومميزاً.', en: 'Specialty coffee is the top 3% of global coffee production, carefully sourced from the best farms worldwide. Every Lucca bean meets strict quality standards for a pure, distinctive taste.' },
+            mapTitle: { ar: '📍 موقعنا على الخريطة', en: '📍 Find us on the map' },
+            mapSub: { ar: 'لوكا كافيه — بورسعيد', en: 'Lucca Café — Port Said' },
+            mapBtn: { ar: 'زورونا على الخريطة', en: 'Open in Google Maps' },
             qrTitle: { ar: '📱 امسح QR للوصول للمنيو', en: '📱 Scan QR to access the menu' },
             qrDesc: { ar: 'يمكنك مسح هذا الكود للوصول السريع إلى قائمة الطعام من هاتفك المحمول', en: 'Scan this code to quickly access the menu from your phone' },
             footerApp: { ar: 'Buon Appetito! 🍽️', en: 'Buon Appetito! 🍽️' },
@@ -1407,6 +1419,9 @@
                 shareBtn: 'shareLabel',
                 specTitleEl: 'specTitle',
                 specDescEl: 'specDesc',
+                mapTitleEl: 'mapTitle',
+                mapSubEl: 'mapSub',
+                mapBtnLabel: 'mapBtn',
                 qrTitleEl: 'qrTitle',
                 qrDescEl: 'qrDesc',
                 footerAppEl: 'footerApp',
@@ -2417,4 +2432,4 @@
         }
     </script>
 </body>
-</html>
+        </html>
