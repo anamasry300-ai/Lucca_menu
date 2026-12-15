@@ -1434,7 +1434,7 @@
                 if (!el) continue;
                 if (el.tagName === 'INPUT') el.placeholder = t(key);
                 else if (el.tagName === 'LABEL') el.textContent = t(key);
-                else if (id === 'shareBtn') el.setAttribute('aria-label', t(key));
+                else if (id === 'shareBtn' || id === 'backToTop') el.setAttribute('aria-label', t(key));
                 else el.textContent = t(key);
             }
             if (typeof renderCategoryCms === 'function') { /* keep admin caches fresh */ }
@@ -2432,4 +2432,4 @@
         }
     </script>
 </body>
-        </html>
+                         </html>
