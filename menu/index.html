@@ -846,6 +846,7 @@
         .item-price.pending { font-size:.85rem; opacity:.8; }
     </style>
     <link rel="stylesheet" href="luxury-glass.css?v=7">
+    <link rel="stylesheet" href="menu-assistant.css">
 </head>
 <body>
     <div class="container">
@@ -2431,5 +2432,25 @@
             });
         }
     </script>
+    <div id="luccaAssistant" hidden>
+        <button type="button" class="la-launch" aria-expanded="false" aria-controls="luccaAssistantPanel">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 11.5c0 4-3.8 7.2-8.5 7.2-.9 0-1.7-.1-2.5-.4l-4.5 2 .9-3.7a6.7 6.7 0 0 1-2.4-5.1c0-4 3.8-7.2 8.5-7.2s8.5 3.2 8.5 7.2Z"/><path d="M8 11.5h.01m4 0h.01m4 0h.01" stroke-width="2.5"/></svg>
+            <span>مساعد لوكا</span>
+        </button>
+        <section id="luccaAssistantPanel" class="la-panel" role="dialog" aria-labelledby="luccaAssistantTitle" hidden>
+            <header class="la-head">
+                <span class="la-mark" aria-hidden="true">☕</span>
+                <div class="la-brand"><strong id="luccaAssistantTitle">مساعد لوكا</strong><small></small></div>
+                <button type="button" class="la-close" aria-label="اقفل المساعد">×</button>
+            </header>
+            <div class="la-log" role="log" aria-live="polite" aria-relevant="additions text" tabindex="0"></div>
+            <div class="la-controls">
+                <div class="la-ideas"></div>
+                <form class="la-form"><input type="text" dir="auto" maxlength="240" autocomplete="off" enterkeyhint="send" required><button class="la-send" type="submit">اسأل</button></form>
+                <div class="la-links"><small></small><a target="_blank" rel="noopener noreferrer" hidden></a></div>
+            </div>
+        </section>
+    </div>
+    <script defer src="menu-assistant.js"></script>
 </body>
                          </html>
