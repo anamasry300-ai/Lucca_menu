@@ -2,7 +2,7 @@
   'use strict';
   const ENDPOINT = 'https://lucca-menu-bot.lucca-academy.workers.dev/ask';
   const copy = {
-    ar:{title:'مساعد لوكا', sub:'اسأل عن المنيو', intro:'أهلًا بيك في لوكا ☕ تحب تعرف سعر صنف أو أساعدك تختار حاجة على ذوقك؟', placeholder:'اسأل عن صنف أو سعر…', send:'اسأل', close:'اقفل المساعد', waiting:'بشوف المنيو…', found:'دي اختيارات من منيو لوكا:', exact:'ده الموجود في المنيو:', missing:'مش شايف الصنف ده بالاسم في المنيو الحالي. لو تحب، اسأل عن صنف تاني أو كلم فريق لوكا.', clarify:'ممكن تكتب اسم الصنف أو تقول لي نفسك في قهوة، فطار ولا حاجة حلوة؟', scope:'أنا مختص بأصناف منيو لوكا وأسعارها. لأي سؤال تاني، كلم فريق لوكا على واتساب.', busy:'المساعد مش متاح دلوقتي. المنيو شغال عادي، وفريق لوكا موجود على واتساب.', allergy:'المكونات المكتوبة في المنيو مش كفاية لتأكيد الحساسية أو احتياجات الأكل الخاصة. الأفضل تتأكد مع فريق لوكا على واتساب.', wa:'كلمنا على واتساب', privacy:'ما تكتبش بيانات شخصية.', ideas:['ترشّح إيه للفطار؟','قهوة ساقعة','حاجة حلوة'], pending:'السعر قريبًا', sold:'خلص', money:'ج.م'},
+    ar:{title:'مساعد لوكا', sub:'اسأل عن المنيو', intro:'أهلًا بيك في لوكا ☕ تحب تعرف سعر صنف أو أساعدك تختار حاجة على ذوقك؟', placeholder:'اسأل عن صنف أو سعر…', send:'اسأل', close:'اقفل المساعد', waiting:'بشوف المنيو…', found:'دي اختيارات من منيو لوكا:', exact:'ده الموجود في المنيو:', missing:'مش شايف الصنف ده بالاسم في المنيو الحالي. لو تحب، اسأل عن صنف تاني أو كلم فريق لوكا.', clarify:'ممكن تكتب اسم الصنف أو تقول لي نفسك في قهوة، فطار ولا حاجة حلوة؟', scope:'أنا مختص بأصناف منيو لوكا وأسعارها. لأي سؤال تاني، كلم فريق لوكا على واتساب.', busy:'المساعد مش متاح دلوقتي. المنيو شغال عادي، وفريق لوكا موجود على واتساب.', allergy:'المكونات المكتوبة في المنيو مش كفاية لتأكيد الحساسية أو احتياجات الأكل الخاصة. الأفضل تتأكد مع فريق لوكا على واتساب.', wa:'كلمنا على واتساب', privacy:'من غير ما تشارك بيانات شخصية.', ideas:['ترشّح إيه للفطار؟','قهوة ساقعة','حاجة حلوة'], pending:'السعر قريبًا', sold:'خلص', money:'ج.م'},
     en:{title:'Lucca Assistant', sub:'Ask about the menu', intro:'Welcome to Lucca ☕ Want a price or help finding something you’ll like?', placeholder:'Ask about an item or price…', send:'Ask', close:'Close assistant', waiting:'Checking the menu…', found:'Try these from the Lucca menu:', exact:'Here’s what’s on the menu:', missing:'I don’t see that item by name on our current menu. Ask about another item, or check with the Lucca team.', clarify:'Can you name an item or tell me if you’re after coffee, breakfast or something sweet?', scope:'I can help with Lucca’s menu and prices. For anything else, ask the Lucca team on WhatsApp.', busy:'The assistant is unavailable right now. You can still browse the menu or reach the Lucca team on WhatsApp.', allergy:'The menu can’t confirm allergen or dietary suitability. Please check with the Lucca team on WhatsApp.', wa:'Chat on WhatsApp', privacy:'Don’t enter personal info.', ideas:['Breakfast picks','Iced coffee','Something sweet'], pending:'Price soon', sold:'Sold out', money:'EGP'}
   };
   const categories = {
@@ -167,14 +167,26 @@
     }));
     if (!log.children.length && !panel.hidden) bubble(words.intro,l);
   }
+  function fitPanel() {
+    const viewport = window.visualViewport;
+    if (!viewport || panel.hidden) return;
+    const height = viewport.height;
+    const bottomShift = Math.max(0, window.innerHeight - height - viewport.offsetTop);
+    panel.style.setProperty('--la-height-cap', `${Math.floor(.72 * height)}px`);
+    panel.style.setProperty('--la-bottom-shift', `${Math.ceil(bottomShift)}px`);
+    panel.toggleAttribute('data-compact', height < 535);
+  }
   function dismiss(focus = true) {
     panel.hidden = true;
+    launch.hidden = false;
     launch.setAttribute('aria-expanded','false');
     if (focus) launch.focus({preventScroll:true});
   }
   launch.addEventListener('click', () => {
     if (!panel.hidden) { dismiss(); return; }
     panel.hidden = false;
+    launch.hidden = true;
+    fitPanel();
     launch.setAttribute('aria-expanded','true');
     updateLabels();
     close.focus({preventScroll:true});
@@ -183,6 +195,9 @@
   close.addEventListener('click', () => dismiss());
   root.addEventListener('keydown', e => { if (e.key === 'Escape' && !panel.hidden) { e.stopPropagation(); dismiss(); } });
   $('.la-form').addEventListener('submit', e => { e.preventDefault(); ask(input.value); });
+  window.visualViewport?.addEventListener('resize', fitPanel);
+  window.visualViewport?.addEventListener('scroll', fitPanel);
+  window.addEventListener('resize', fitPanel);
   new MutationObserver(updateLabels).observe(document.documentElement,{attributes:true,attributeFilter:['dir']});
   updateLabels();
   root.hidden = false;
