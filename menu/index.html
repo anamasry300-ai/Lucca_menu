@@ -867,6 +867,14 @@
                     <p class="hero-tagline" id="heroTagline">قهوة مختصة تُحضَّر بعناية، لحظات هادئة، وتفاصيل تليق بذوقك.</p>
                     <div class="hero-cta">
                         <button type="button" class="hero-cta-primary" id="heroBrowse" onclick="scrollToMenu()">تصفح القائمة</button>
+                        <a class="hero-wheel" id="heroWheel" href="https://lucca-wheel.lucca-academy.workers.dev" target="_blank" rel="noopener noreferrer" aria-label="عجلة رأس السنة — خصم لحد ٥٠٪ على الأوردر">
+                            <span class="hero-wheel-icon" aria-hidden="true">🎡</span>
+                            <span class="hero-wheel-copy">
+                                <span class="hero-wheel-title" id="heroWheelTitle">عجلة رأس السنة</span>
+                                <span class="hero-wheel-sub" id="heroWheelSub">خصم لحد ٥٠٪ على أوردرك</span>
+                            </span>
+                            <span class="hero-wheel-go" aria-hidden="true">←</span>
+                        </a>
                     </div>
                 </div>
                 <div class="location">📍 شارع محمد علي - بجوار كلية التربية - بورسعيد</div>
@@ -1391,6 +1399,8 @@
             noResults: { ar: 'لا توجد نتائج مطابقة', en: 'No matching products' },
             heroTagline: { ar: 'قهوة مختصة تُحضَّر بعناية، لحظات هادئة، وتفاصيل تليق بذوقك.', en: 'Specialty coffee crafted with care — quiet moments, fine details, made for you.' },
             heroBrowse: { ar: 'تصفح القائمة', en: 'Browse menu' },
+            heroWheelTitle: { ar: 'عجلة رأس السنة', en: 'New Year Wheel' },
+            heroWheelSub: { ar: 'خصم لحد ٥٠٪ على أوردرك', en: 'Up to 50% off your order' },
             catNames: {
                 ar: { specialty: 'القهوة المختصة', coffee: 'قهوة وإسبريسو', 'hot-drinks': 'مشروبات ساخنة', 'iced-coffee': 'قهوة مثلجة', milkshake: 'ميلك شيك', juice: 'عصائر وسموزي', desserts: 'حلويات', smoothie: 'سموزي', soda: 'صودا', winter: 'أصناف شتوية', breakfast: 'فطار', pizza: 'بيتزا', 'soft-drinks': 'مشروبات غازية', addons: 'إضافات' },
                 en: { specialty: 'Specialty Coffee', coffee: 'Coffee & Espresso', 'hot-drinks': 'Hot Drinks', 'iced-coffee': 'Iced Coffee', milkshake: 'Milkshake', juice: 'Juice & Smoothies', desserts: 'Desserts', smoothie: 'Smoothie', soda: 'Soda', winter: 'Winter Specials', breakfast: 'Breakfast', pizza: 'Pizza', 'soft-drinks': 'Soft Drinks', addons: 'Add-ons' }
@@ -1428,7 +1438,9 @@
                 footerAppEl: 'footerApp',
                 backToTop: 'backTop',
                 heroBrowse: 'heroBrowse',
-                heroTagline: 'heroTagline'
+                heroTagline: 'heroTagline',
+                heroWheelTitle: 'heroWheelTitle',
+                heroWheelSub: 'heroWheelSub'
             };
             for (const [id, key] of Object.entries(byId)) {
                 const el = document.getElementById(id);
